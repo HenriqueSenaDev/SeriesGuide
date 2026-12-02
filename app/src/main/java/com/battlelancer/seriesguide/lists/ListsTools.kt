@@ -194,18 +194,8 @@ object ListsTools {
                     toInsert.add(newListItem)
 
                     // Cloud changes
-                    toRemoveCloud.add(SgCloudList().apply {
-                        listId = oldListId
-                        listItems = listOf(SgCloudListItem().apply {
-                            listItemId = oldItem.listItemId
-                        })
-                    })
-                    toInsertCloud.add(SgCloudList().apply {
-                        listId = oldListId
-                        listItems = listOf(SgCloudListItem().apply {
-                            listItemId = newListItem.listItemId
-                        })
-                    })
+                    toRemoveCloud.add(buildCloudListWithItem(oldListId, oldItem.listItemId))
+                    toInsertCloud.add(buildCloudListWithItem(oldListId, newListItem.listItemId))
                 }
             }
         }

@@ -13,6 +13,7 @@ import com.battlelancer.seriesguide.traktapi.TraktTools4.TraktErrorResponse
 import com.battlelancer.seriesguide.traktapi.TraktTools4.TraktNonNullResponse
 import com.battlelancer.seriesguide.ui.BaseMessageActivity.ServiceActiveEvent
 import com.battlelancer.seriesguide.ui.BaseMessageActivity.ServiceCompletedEvent
+import com.battlelancer.seriesguide.util.Errors
 import com.battlelancer.seriesguide.util.TaskManager
 import com.uwetrottmann.androidutils.AndroidUtils
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
+import java.io.IOException
 
 abstract class BaseActionTask(context: Context) {
 
@@ -90,6 +92,17 @@ abstract class BaseActionTask(context: Context) {
     }
 
     protected abstract suspend fun doBackgroundAction(): Int
+
+    /** Logs Cloud request failures and leaves local updates to the caller on success. */
+    protected fun executeHexagonRequest(action: String, request: () -> Unit): Boolean {
+        return try {
+            request()
+            true
+        } catch (e: IOException) {
+            Errors.logAndReportHexagon(action, e)
+            false
+        }
+    }
 
     /**
      * Maps a Trakt response to a result of [doBackgroundAction]. On success, returns the result of

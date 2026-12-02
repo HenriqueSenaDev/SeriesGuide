@@ -306,22 +306,14 @@ class TraktAddFragment : Fragment() {
         private val showWatchlistActions: Boolean
     ) : ArrayAdapter<SearchResult>(context, 0, objects) {
 
-        private fun getItemForShowTmdbId(showTmdbId: Int): SearchResult? {
+        fun setStateForTmdbId(showTmdbId: Int, state: Int) {
             val count = count
             for (i in 0 until count) {
                 val item = getItem(i)
-                if (item != null && item.tmdbId == showTmdbId) {
-                    return item
+                if (item?.setStateIfMatches(showTmdbId, state) == true) {
+                    notifyDataSetChanged()
+                    return
                 }
-            }
-            return null
-        }
-
-        fun setStateForTmdbId(showTmdbId: Int, state: Int) {
-            val item = getItemForShowTmdbId(showTmdbId)
-            if (item != null) {
-                item.state = state
-                notifyDataSetChanged()
             }
         }
 
@@ -329,9 +321,7 @@ class TraktAddFragment : Fragment() {
             val count = count
             for (i in 0 until count) {
                 val item = getItem(i)
-                if (item != null && item.state == SearchResult.STATE_ADDING) {
-                    item.state = SearchResult.STATE_ADD
-                }
+                item?.resetPendingAdd()
             }
             notifyDataSetChanged()
         }

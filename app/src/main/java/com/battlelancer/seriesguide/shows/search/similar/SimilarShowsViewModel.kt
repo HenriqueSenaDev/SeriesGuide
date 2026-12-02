@@ -12,11 +12,10 @@ import com.battlelancer.seriesguide.SgApp
 import com.battlelancer.seriesguide.shows.ShowsSettings
 import com.battlelancer.seriesguide.shows.search.discover.SearchResult
 import com.battlelancer.seriesguide.shows.search.discover.TmdbSearchResultMapper
-import com.battlelancer.seriesguide.util.Errors
-import com.uwetrottmann.androidutils.AndroidUtils
+import com.battlelancer.seriesguide.util.awaitBodyOrNull
+import com.battlelancer.seriesguide.util.getNetworkErrorMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import retrofit2.awaitResponse
 
 /**
  * Loads similar shows from TMDB and maps the results to standard search results.
@@ -38,22 +37,10 @@ class SimilarShowsViewModel(
 
             // Get similar shows.
             val languageCode = ShowsSettings.getShowsSearchLanguage(getApplication())
-            val page = try {
-                val response = SgApp.getServicesComponent(getApplication()).tmdb()
+            val page = awaitBodyOrNull("get similar shows") {
+                SgApp.getServicesComponent(getApplication()).tmdb()
                     .tvService()
                     .recommendations(showTmdbId, null, languageCode)
-                    .awaitResponse()
-                if (response.isSuccessful) {
-                    response.body()
-                } else {
-                    Errors.logAndReport("get similar shows", response)
-                    postFailedResult()
-                    return@launch
-                }
-            } catch (e: Exception) {
-                Errors.logAndReport("get similar shows", e)
-                postFailedResult()
-                return@launch
             }
 
             val results = if (page?.results == null) {
@@ -71,11 +58,7 @@ class SimilarShowsViewModel(
 
     private fun postFailedResult() {
         val context = getApplication<Application>()
-        val message = if (AndroidUtils.isNetworkConnected(context)) {
-            context.getString(R.string.api_error_generic, context.getString(R.string.tmdb))
-        } else {
-            context.getString(R.string.offline)
-        }
+        val message = context.getNetworkErrorMessage(R.string.tmdb)
         resultLiveData.postValue(Result(message, null))
     }
 
@@ -93,12 +76,8 @@ class SimilarShowsViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             // Make a copy (otherwise will modify the item instances used by the adapter).
             val modifiedResults = results.map {
-                it.copy()
-            }
-            // Set new state on affected shows.
-            for (element in modifiedResults) {
-                if (element.tmdbId == showTmdbId) {
-                    element.state = newState
+                it.copy().apply {
+                    setStateIfMatches(showTmdbId, newState)
                 }
             }
             // Set as new value.
@@ -111,12 +90,8 @@ class SimilarShowsViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             // Make a copy (otherwise will modify the item instances used by the adapter).
             val modifiedResults = results.map {
-                it.copy()
-            }
-            // Set new state on affected shows.
-            for (element in modifiedResults) {
-                if (element.state == SearchResult.STATE_ADDING) {
-                    element.state = SearchResult.STATE_ADD
+                it.copy().apply {
+                    resetPendingAdd()
                 }
             }
             // Set as new value.

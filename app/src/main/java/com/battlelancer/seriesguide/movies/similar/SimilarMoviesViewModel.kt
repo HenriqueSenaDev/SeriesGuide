@@ -17,11 +17,10 @@ import com.battlelancer.seriesguide.SgApp
 import com.battlelancer.seriesguide.movies.MoviesSettings
 import com.battlelancer.seriesguide.movies.UiMovie
 import com.battlelancer.seriesguide.movies.UiMovieBuilder
-import com.battlelancer.seriesguide.util.Errors
-import com.uwetrottmann.androidutils.AndroidUtils
+import com.battlelancer.seriesguide.util.awaitBodyOrNull
+import com.battlelancer.seriesguide.util.getNetworkErrorMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import retrofit2.awaitResponse
 
 /**
  * Loads similar movies from TMDB.
@@ -42,22 +41,10 @@ class SimilarMoviesViewModel(
     fun loadSimilarMovies(movieTmdbId: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             val languageCode = MoviesSettings.getMoviesLanguage(getApplication())
-            val page = try {
-                val response = SgApp.getServicesComponent(getApplication()).tmdb()
+            val page = awaitBodyOrNull("get similar movies") {
+                SgApp.getServicesComponent(getApplication()).tmdb()
                     .moviesService()
                     .recommendations(movieTmdbId, null, languageCode)
-                    .awaitResponse()
-                if (response.isSuccessful) {
-                    response.body()
-                } else {
-                    Errors.logAndReport("get similar movies", response)
-                    postFailedResult()
-                    return@launch
-                }
-            } catch (e: Exception) {
-                Errors.logAndReport("get similar movies", e)
-                postFailedResult()
-                return@launch
             }
 
             val results = page?.results
@@ -73,11 +60,7 @@ class SimilarMoviesViewModel(
 
     private fun postFailedResult() {
         val context = getApplication<Application>()
-        val message = if (AndroidUtils.isNetworkConnected(context)) {
-            context.getString(R.string.api_error_generic, context.getString(R.string.tmdb))
-        } else {
-            context.getString(R.string.offline)
-        }
+        val message = context.getNetworkErrorMessage(R.string.tmdb)
         resultLiveData.postValue(Result(message, null))
     }
 

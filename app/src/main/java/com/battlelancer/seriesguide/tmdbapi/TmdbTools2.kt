@@ -9,6 +9,7 @@ import com.battlelancer.seriesguide.movies.MoviesSettings
 import com.battlelancer.seriesguide.people.Credits
 import com.battlelancer.seriesguide.provider.SgRoomDatabase
 import com.battlelancer.seriesguide.util.Errors
+import com.battlelancer.seriesguide.util.awaitBodyOrNull
 import com.github.michaelbull.result.get
 import com.uwetrottmann.tmdb2.DiscoverTvBuilder
 import com.uwetrottmann.tmdb2.Tmdb
@@ -26,8 +27,6 @@ import com.uwetrottmann.tmdb2.services.PeopleService
 import com.uwetrottmann.tmdb2.services.TvEpisodesService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import retrofit2.Call
-import retrofit2.awaitResponse
 import retrofit2.create
 import timber.log.Timber
 import java.util.Calendar
@@ -35,23 +34,6 @@ import java.util.Date
 import com.battlelancer.seriesguide.people.Person as SgPerson
 
 class TmdbTools2 {
-
-    /**
-     * Returns null if network call fails.
-     */
-    private suspend fun <T> Call<T>.awaitResponse(action: String): T? {
-        try {
-            val response = awaitResponse()
-            if (response.isSuccessful) {
-                return response.body()
-            } else {
-                Errors.logAndReport(action, response)
-            }
-        } catch (e: Exception) {
-            Errors.logAndReport(action, e)
-        }
-        return null
-    }
 
     suspend fun searchShows(
         tmdb: Tmdb,
@@ -62,7 +44,7 @@ class TmdbTools2 {
     ): TvShowResultsPage? {
         return tmdb.searchService()
             .tv(query, page, language, firstReleaseYear, false)
-            .awaitResponse("search shows")
+            .awaitBodyOrNull("search shows")
     }
 
     private fun discoverTvBuilder(
@@ -125,7 +107,7 @@ class TmdbTools2 {
             .air_date_lte(dateNow)
             .air_date_gte(dateOneWeekAgo)
         return builder.build()
-            .awaitResponse("get shows w new episodes")
+            .awaitBodyOrNull("get shows w new episodes")
     }
 
     suspend fun getPopularShows(
@@ -159,7 +141,7 @@ class TmdbTools2 {
                 .watch_region(watchRegion)
         }
         return builder.build()
-            .awaitResponse("load popular shows")
+            .awaitBodyOrNull("load popular shows")
     }
 
     /**
@@ -260,41 +242,34 @@ class TmdbTools2 {
         return SgApp.getServicesComponent(context).tmdb()
             .tvService()
             .aggregateCredits(tmdbId, null)
-            .awaitResponse("get show credits")
+            .awaitBodyOrNull("get show credits")
             ?.let { credits ->
                 val crew = credits.crew?.mapNotNull { credit ->
-                    val id = credit.id ?: return@mapNotNull null
-                    val name = credit.name ?: return@mapNotNull null
-                    SgPerson(
-                        tmdbId = id,
-                        name = name,
+                    personFromCredit(
+                        tmdbId = credit.id,
+                        name = credit.name,
                         profilePath = credit.profile_path,
-                        description = credit.jobs
-                            ?.mapNotNull { it.job }
-                            ?.joinToString { it },
+                        description = {
+                            credit.jobs?.mapNotNull { it.job }?.joinToString { it }
+                        },
                         department = credit.department
                     )
-                }?.sortedWith(byDepartmentJobAndName) ?: emptyList()
-
-                // After sorting, move writers first
-                val (writers, otherCrew) = crew.partition { it.department == "Writing" }
+                } ?: emptyList()
 
                 // Combining all characters/jobs for the description
                 Credits(
                     tmdbId = tmdbId,
                     cast = credits.cast?.mapNotNull { credit ->
-                        val id = credit.id ?: return@mapNotNull null
-                        val name = credit.name ?: return@mapNotNull null
-                        SgPerson(
-                            tmdbId = id,
-                            name = name,
+                        personFromCredit(
+                            tmdbId = credit.id,
+                            name = credit.name,
                             profilePath = credit.profile_path,
-                            description = credit.roles
-                                ?.mapNotNull { it.character }
-                                ?.joinToString { it }
+                            description = {
+                                credit.roles?.mapNotNull { it.character }?.joinToString { it }
+                            }
                         )
                     } ?: emptyList(),
-                    crew = writers + otherCrew
+                    crew = crew.sortedCrew { it.department == "Writing" }
                 )
             }
     }
@@ -303,42 +278,51 @@ class TmdbTools2 {
         return SgApp.getServicesComponent(context).tmdb()
             .moviesService()
             .credits(tmdbId)
-            .awaitResponse("get movie credits")
+            .awaitBodyOrNull("get movie credits")
             ?.let { credits ->
                 val crew = credits.crew?.mapNotNull { credit ->
-                    val id = credit.id ?: return@mapNotNull null
-                    val name = credit.name ?: return@mapNotNull null
-                    SgPerson(
-                        tmdbId = id,
-                        name = name,
+                    personFromCredit(
+                        tmdbId = credit.id,
+                        name = credit.name,
                         profilePath = credit.profile_path,
-                        description = credit.job,
+                        description = { credit.job },
                         department = credit.department
                     )
-                }?.sortedWith(byDepartmentJobAndName) ?: emptyList()
-
-                // After sorting, move directors and writers first.
-                // As the list is already ordered by department then job, just pick in order
-                // if either job as director or department of writing.
-                val (directorsAndWriters, otherCrew) = crew.partition {
-                    it.description == "Director" || it.department == "Writing"
-                }
+                } ?: emptyList()
 
                 Credits(
                     tmdbId = tmdbId,
                     cast = credits.cast?.mapNotNull { credit ->
-                        val id = credit.id ?: return@mapNotNull null
-                        val name = credit.name ?: return@mapNotNull null
-                        SgPerson(
-                            tmdbId = id,
-                            name = name,
+                        personFromCredit(
+                            tmdbId = credit.id,
+                            name = credit.name,
                             profilePath = credit.profile_path,
-                            description = credit.character
+                            description = { credit.character }
                         )
                     } ?: emptyList(),
-                    crew = directorsAndWriters + otherCrew
+                    crew = crew.sortedCrew {
+                        it.description == "Director" || it.department == "Writing"
+                    }
                 )
             }
+    }
+
+    /** Builds the description only after checking the ID and name required by both media types. */
+    private inline fun personFromCredit(
+        tmdbId: Int?,
+        name: String?,
+        profilePath: String?,
+        description: () -> String?,
+        department: String? = null
+    ): SgPerson? {
+        if (tmdbId == null || name == null) return null
+        return SgPerson(tmdbId, name, description(), profilePath, department)
+    }
+
+    /** Sorts all crew before moving priority jobs to the front, preserving their relative order. */
+    private fun List<SgPerson>.sortedCrew(isPriority: (SgPerson) -> Boolean): List<SgPerson> {
+        val (priority, otherCrew) = sortedWith(byDepartmentJobAndName).partition(isPriority)
+        return priority + otherCrew
     }
 
     suspend fun getPerson(
@@ -348,7 +332,7 @@ class TmdbTools2 {
     ): Person? {
         return peopleService
             .summary(tmdbId, language)
-            .awaitResponse("get person summary")
+            .awaitBodyOrNull("get person summary")
     }
 
     data class WatchInfo(
@@ -412,7 +396,7 @@ class TmdbTools2 {
         return SgApp.getServicesComponent(context).tmdb()
             .tvService()
             .watchProviders(showTmdbId)
-            .awaitResponse("providers show")
+            .awaitBodyOrNull("providers show")
             ?.results?.get(region)
     }
 
@@ -425,7 +409,7 @@ class TmdbTools2 {
         return tmdb
             .tvSeasonsService()
             .watchProviders(showTmdbId, seasonNumber)
-            .awaitResponse("providers season")
+            .awaitBodyOrNull("providers season")
             ?.results?.get(region)
             .let { buildWatchInfo(it) }
     }
@@ -438,7 +422,7 @@ class TmdbTools2 {
         return SgApp.getServicesComponent(context).tmdb()
             .moviesService()
             .watchProviders(movieTmdbId)
-            .awaitResponse("providers movie")
+            .awaitBodyOrNull("providers movie")
             ?.results?.get(region)
     }
 
@@ -450,7 +434,7 @@ class TmdbTools2 {
     ): String? {
         return tvEpisodesService
             .externalIds(showTmdbId, seasonNumber, episodeNumber)
-            .awaitResponse("episode imdb id")
+            .awaitBodyOrNull("episode imdb id")
             ?.imdb_id
     }
 
@@ -461,7 +445,7 @@ class TmdbTools2 {
     ): Collection? {
         return tmdb.collectionService()
             .summary(collectionId, languageCode)
-            .awaitResponse("movie collection")
+            .awaitBodyOrNull("movie collection")
     }
 
     companion object {

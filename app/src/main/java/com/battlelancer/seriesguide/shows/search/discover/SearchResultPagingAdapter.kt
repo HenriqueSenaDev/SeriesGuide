@@ -30,8 +30,7 @@ class SearchResultPagingAdapter(
             val count = it.size
             for (i in 0 until count) {
                 val item = it[i]
-                if (item != null && item.tmdbId == showTmdbId) {
-                    item.state = newState
+                if (item?.setStateIfMatches(showTmdbId, newState) == true) {
                     notifyItemChanged(i)
                     break
                 }
@@ -46,9 +45,7 @@ class SearchResultPagingAdapter(
             val count = it.size
             for (i in 0 until count) {
                 val item = it[i]
-                if (item != null && item.state == SearchResult.STATE_ADDING) {
-                    item.state = SearchResult.STATE_ADD
-                }
+                item?.resetPendingAdd()
             }
         }
         notifyDataSetChanged()

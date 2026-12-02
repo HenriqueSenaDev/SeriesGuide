@@ -81,23 +81,16 @@ class ShowsDiscoverAdapter(
     @SuppressLint("NotifyDataSetChanged") // Too much work to track changed positions.
     fun setStateForTmdbId(showTmdbId: Int, state: Int) {
         // multiple items may have the same TMDB id
-        val matching = searchResults.asSequence()
-            .filter { it.tmdbId == showTmdbId }
-            .onEach { it.state = state }
-            .toList()
-        if (matching.isNotEmpty()) {
+        val matchingCount = searchResults.count { it.setStateIfMatches(showTmdbId, state) }
+        if (matchingCount > 0) {
             notifyDataSetChanged()
         }
     }
 
     @SuppressLint("NotifyDataSetChanged") // Too much work to track changed positions.
     fun setAllPendingNotAdded() {
-        val matching = searchResults
-            .asSequence()
-            .filter { it.state == SearchResult.STATE_ADDING }
-            .onEach { it.state = SearchResult.STATE_ADD }
-            .toList()
-        if (matching.isNotEmpty()) {
+        val matchingCount = searchResults.count { it.resetPendingAdd() }
+        if (matchingCount > 0) {
             notifyDataSetChanged()
         }
     }

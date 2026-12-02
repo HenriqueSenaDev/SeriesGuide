@@ -7,8 +7,6 @@ import android.content.Context
 import com.battlelancer.seriesguide.R
 import com.battlelancer.seriesguide.SgApp
 import com.battlelancer.seriesguide.provider.SeriesGuideContract
-import com.battlelancer.seriesguide.util.Errors
-import java.io.IOException
 
 /**
  * Task to delete a list and its items.
@@ -27,10 +25,10 @@ class DeleteListTask(
                 ?: return ERROR_HEXAGON_API // no longer signed in
 
             // send list to be removed from hexagon
-            try {
+            val sent = executeHexagonRequest("remove list") {
                 listsService.remove(listId).execute()
-            } catch (e: IOException) {
-                Errors.logAndReportHexagon("remove list", e)
+            }
+            if (!sent) {
                 return ERROR_HEXAGON_API
             }
         }

@@ -10,11 +10,9 @@ import com.battlelancer.seriesguide.R
 import com.battlelancer.seriesguide.SgApp
 import com.battlelancer.seriesguide.provider.SeriesGuideContract
 import com.battlelancer.seriesguide.util.DBUtils
-import com.battlelancer.seriesguide.util.Errors
 import com.uwetrottmann.seriesguide.backend.lists.model.SgList
 import com.uwetrottmann.seriesguide.backend.lists.model.SgListList
 import timber.log.Timber
-import java.io.IOException
 
 /**
  * Task to reorder all lists.
@@ -39,10 +37,10 @@ class ReorderListsTask(
             val wrapper = SgListList()
             val lists = buildListsList(listIdsInOrder)
             wrapper.lists = lists
-            try {
+            val sent = executeHexagonRequest("reorder lists") {
                 listsService.save(wrapper).execute()
-            } catch (e: IOException) {
-                Errors.logAndReportHexagon("reorder lists", e)
+            }
+            if (!sent) {
                 return ERROR_HEXAGON_API
             }
         }

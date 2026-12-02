@@ -15,6 +15,20 @@ data class SearchResult(
     var posterUrl: String?,
     var state: Int = STATE_ADD
 ) {
+    /** Returns whether this result matches, even if it already has [newState]. */
+    internal fun setStateIfMatches(showTmdbId: Int, newState: Int): Boolean {
+        if (tmdbId != showTmdbId) return false
+        state = newState
+        return true
+    }
+
+    /** Resets an unfinished add without changing results that have already been added. */
+    internal fun resetPendingAdd(): Boolean {
+        if (state != STATE_ADDING) return false
+        state = STATE_ADD
+        return true
+    }
+
     companion object {
         const val STATE_ADD: Int = 0
         const val STATE_ADDING: Int = 1

@@ -8,17 +8,15 @@ import android.content.Context
 import android.content.OperationApplicationException
 import com.battlelancer.seriesguide.R
 import com.battlelancer.seriesguide.SgApp
+import com.battlelancer.seriesguide.lists.buildCloudListWithItem
 import com.battlelancer.seriesguide.provider.SeriesGuideContract
 import com.battlelancer.seriesguide.provider.SeriesGuideContract.ListItemTypes
 import com.battlelancer.seriesguide.provider.SeriesGuideContract.ListItems
 import com.battlelancer.seriesguide.util.DBUtils
-import com.battlelancer.seriesguide.util.Errors
 import com.uwetrottmann.seriesguide.backend.lists.model.SgList
-import com.uwetrottmann.seriesguide.backend.lists.model.SgListItem
 import com.uwetrottmann.seriesguide.backend.lists.model.SgListList
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
-import java.io.IOException
 
 /**
  * Task to add or remove an item to and from lists.
@@ -47,10 +45,10 @@ class ChangeListItemListsTask(
                 val lists = buildListItemLists(addToTheseLists)
                 wrapper.setLists(lists)
 
-                try {
+                val sent = executeHexagonRequest("add list items") {
                     listsService.save(wrapper).execute()
-                } catch (e: IOException) {
-                    Errors.logAndReportHexagon("add list items", e)
+                }
+                if (!sent) {
                     return ERROR_HEXAGON_API
                 }
             }
@@ -59,10 +57,10 @@ class ChangeListItemListsTask(
                 val lists = buildListItemLists(removeFromTheseLists)
                 wrapper.setLists(lists)
 
-                try {
+                val sent = executeHexagonRequest("remove list items") {
                     listsService.removeItems(wrapper).execute()
-                } catch (e: IOException) {
-                    Errors.logAndReportHexagon("remove list items", e)
+                }
+                if (!sent) {
                     return ERROR_HEXAGON_API
                 }
             }
@@ -78,16 +76,8 @@ class ChangeListItemListsTask(
 
     private fun buildListItemLists(listsToChange: List<String>): List<SgList> {
         return listsToChange.map { listId ->
-            SgList().also { list ->
-                list.setListId(listId)
-
-                val item = SgListItem().also {
-                    val listItemId = ListItems.generateListItemId(itemTmdbId, itemType, listId)
-                    it.setListItemId(listItemId)
-                }
-
-                list.setListItems(listOf(item))
-            }
+            val listItemId = ListItems.generateListItemId(itemTmdbId, itemType, listId)
+            buildCloudListWithItem(listId, listItemId)
         }
     }
 

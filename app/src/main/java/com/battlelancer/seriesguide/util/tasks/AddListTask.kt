@@ -11,10 +11,8 @@ import com.battlelancer.seriesguide.R
 import com.battlelancer.seriesguide.SgApp
 import com.battlelancer.seriesguide.lists.ListsTools
 import com.battlelancer.seriesguide.provider.SeriesGuideContract
-import com.battlelancer.seriesguide.util.Errors
 import com.uwetrottmann.seriesguide.backend.lists.model.SgList
 import com.uwetrottmann.seriesguide.backend.lists.model.SgListList
-import java.io.IOException
 
 /**
  * Task to add a new list.
@@ -40,10 +38,10 @@ open class AddListTask(
             val wrapper = SgListList()
             val lists = buildList(listId, listName)
             wrapper.setLists(lists)
-            try {
+            val sent = executeHexagonRequest("add list") {
                 listsService.save(wrapper).execute()
-            } catch (e: IOException) {
-                Errors.logAndReportHexagon("add list", e)
+            }
+            if (!sent) {
                 return ERROR_HEXAGON_API
             }
         }

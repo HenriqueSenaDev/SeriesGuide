@@ -6,12 +6,9 @@ package com.battlelancer.seriesguide.util.tasks
 import android.content.Context
 import com.battlelancer.seriesguide.R
 import com.battlelancer.seriesguide.SgApp
+import com.battlelancer.seriesguide.lists.buildCloudListWithItem
 import com.battlelancer.seriesguide.provider.SeriesGuideContract.ListItems
-import com.battlelancer.seriesguide.util.Errors
-import com.uwetrottmann.seriesguide.backend.lists.model.SgList
-import com.uwetrottmann.seriesguide.backend.lists.model.SgListItem
 import com.uwetrottmann.seriesguide.backend.lists.model.SgListList
-import java.io.IOException
 
 /**
  * Task to remove an item from a single list (basically delete the list item).
@@ -39,12 +36,12 @@ class RemoveListItemTask(
 
             // send the item to be removed from hexagon
             val wrapper = SgListList()
-            val lists = buildListItemLists(removeFromListId, listItemId)
+            val lists = listOf(buildCloudListWithItem(removeFromListId, listItemId))
             wrapper.setLists(lists)
-            try {
+            val sent = executeHexagonRequest("remove list item") {
                 listsService.removeItems(wrapper).execute()
-            } catch (e: IOException) {
-                Errors.logAndReportHexagon("remove list item", e)
+            }
+            if (!sent) {
                 return ERROR_HEXAGON_API
             }
         }
@@ -55,17 +52,6 @@ class RemoveListItemTask(
         }
 
         return SUCCESS
-    }
-
-    private fun buildListItemLists(listId: String, listItemId: String): List<SgList> {
-        val list = SgList().also { list ->
-            list.setListId(listId)
-
-            val item = SgListItem()
-                .also { it.setListItemId(listItemId) }
-            list.setListItems(listOf(item))
-        }
-        return listOf(list)
     }
 
     private fun doDatabaseUpdate(): Boolean {
